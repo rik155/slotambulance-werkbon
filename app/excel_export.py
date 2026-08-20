@@ -1,105 +1,96 @@
-import io
-import json
+import io, json, base64
 from copy import copy
 from pathlib import Path
-
 from openpyxl import load_workbook
-from openpyxl.styles import Alignment, Border, Side
+from openpyxl.drawing.image import Image as XLImage
+from PIL import Image as PILImage
 
 BASE = Path(__file__).resolve().parent
-TEMPLATE = BASE / 'excel_templates' / 'Slotambulance_Werkbon.xlsx'
+TEMPLATE = BASE / 'excel_templates' / 'Slotambulance_Standaard_Werkbon.xlsx'
 
 
 def _materials_text(raw):
+    try: mats=json.loads(raw or '[]')
+    except Exception: mats=[]
+    return '\n'.join(f"{m.get('qty',1)}x {(m.get('name') or '').strip()}" for m in mats if (m.get('name') or '').strip())
+
+
+def _signature(data_url):
+    if not data_url or ',' not in data_url: return None
     try:
-        materials = json.loads(raw or '[]')
-    except (TypeError, json.JSONDecodeError):
-        materials = []
-    parts = []
-    for material in materials:
-        qty = material.get('qty', 1)
-        name = (material.get('name') or '').strip()
-        if name:
-            parts.append(f'{qty}x {name}')
-    return '; '.join(parts)
+        raw=base64.b64decode(data_url.split(',',1)[1])
+        bio=io.BytesIO(raw)
+        im=PILImage.open(bio); im.load()
+        out=io.BytesIO(); im.save(out,'PNG'); out.seek(0); return out
+    except Exception: return None
 
 
-def _clear_export_rows(ws):
-    """Houd de opmaak/kopregel van de aangeleverde template intact."""
-    if ws.max_row > 1:
-        ws.delete_rows(2, ws.max_row - 1)
+def _copy_sheet(src, dst):
+    for row in src.iter_rows():
+        for c in row:
+            nc=dst[c.coordinate]
+            nc.value=c.value
+            if c.has_style:
+                nc._style=copy(c._style)
+                nc.font=copy(c.font); nc.fill=copy(c.fill); nc.border=copy(c.border)
+                nc.alignment=copy(c.alignment); nc.number_format=c.number_format; nc.protection=copy(c.protection)
+    for k,v in src.column_dimensions.items(): dst.column_dimensions[k]=copy(v)
+    for k,v in src.row_dimensions.items(): dst.row_dimensions[k]=copy(v)
+    for rng in src.merged_cells.ranges: dst.merge_cells(str(rng))
+    dst.sheet_format=copy(src.sheet_format); dst.sheet_properties=copy(src.sheet_properties)
+    dst.page_margins=copy(src.page_margins); dst.page_setup=copy(src.page_setup); dst.print_options=copy(src.print_options)
+    dst.sheet_view.showGridLines=False
+
+
+def _fill(ws, wo):
+    ws['G7']=wo.work_date
+    ws['I7']=''
+    ws['C13']=wo.employee
+    ws['G13']=wo.assistant
+    ws['C14']=wo.opdrachtgever
+    ws['G14']=str(wo.id)
+    ws['C18']=wo.customer_name
+    ws['C19']=wo.work_address
+    ws['C20']=wo.city
+    ws['C21']=wo.phone
+    ws['C22']=wo.email
+    ws['B25']=wo.description
+    ws['B33']=_materials_text(wo.materials_json)
+    if wo.notes:
+        ws['B35']=wo.notes
+    ws['C60']=wo.arrival_time
+    mins=int(wo.duration_minutes or 0)
+    ws['C62']='1e half uur +' if mins>30 else ('1e half uur' if mins else '')
+    ws['C63']=max(mins-30,0)
+    ws['C65']='☒ JA        ☐ NEE' if wo.work_done else '☐ JA        ☒ NEE'
+    ws['H65']=wo.payment_method or ''
+    sig=_signature(wo.signature_data)
+    if sig:
+        img=XLImage(sig); img.width=145; img.height=72; ws.add_image(img,'F60')
 
 
 def build_workbook(workorders):
-    # De meegestuurde Slotambulance Excel is de bron voor de vormgeving.
-    wb = load_workbook(TEMPLATE)
-    ws = wb['Werkbonnen']
-    _clear_export_rows(ws)
+    wb=load_workbook(TEMPLATE)
+    template=wb['Werkbon']
+    rows=list(workorders)
+    if not rows:
+        return _save(wb)
 
-    thin = Side(style='thin', color='D0D0D0')
+    # Eerste bon gebruikt het originele werkblad; extra bonnen krijgen exact dezelfde layout.
+    _fill(template, rows[0])
+    template.title=f'Werkbon {rows[0].id}'
+    for wo in rows[1:]:
+        ws=wb.create_sheet(f'Werkbon {wo.id}')
+        _copy_sheet(template,ws)
+        # verwijder waarden van de vorige bon uit de invulvelden
+        for cell in ['G7','I7','C13','G13','C14','G14','C18','C19','C20','C21','C22','B25','B33','B35','C60','C62','C63','C65','H65']:
+            ws[cell]=''
+        _fill(ws,wo)
+    return _save(wb)
 
-    for wo in workorders:
-        row_number = ws.max_row + 1
-        values = [
-            wo.id,
-            wo.work_date,
-            wo.arrival_time,
-            wo.employee,
-            wo.assistant,
-            wo.opdrachtgever,
-            wo.customer_name,
-            wo.work_address,
-            wo.city,
-            wo.phone,
-            wo.email,
-            wo.description,
-            wo.duration_minutes,
-            wo.emergency_hours,
-            _materials_text(wo.materials_json),
-            wo.notes,
-            'JA' if wo.work_done else 'NEE',
-            wo.payment_method,
-            'JA' if wo.signature_data else 'NEE',
-        ]
 
-        for col, value in enumerate(values, 1):
-            ws.cell(row_number, col, value)
-
-        # Kantoortarieven worden opgehaald uit het aparte tabblad.
-        # INDEX/MATCH werkt ook in oudere Excel-versies.
-        ws.cell(row_number, 20, f'=IFERROR(INDEX(\'Tarieven kantoor\'!B:B,MATCH(D{row_number},\'Tarieven kantoor\'!A:A,0)),"")')
-        ws.cell(row_number, 21, f'=IFERROR(INDEX(\'Tarieven kantoor\'!C:C,MATCH(D{row_number},\'Tarieven kantoor\'!A:A,0)),"")')
-        ws.cell(row_number, 22, f'=IFERROR(INDEX(\'Tarieven kantoor\'!D:D,MATCH(D{row_number},\'Tarieven kantoor\'!A:A,0)),"")')
-        ws.cell(row_number, 23, '')
-        ws.cell(
-            row_number,
-            24,
-            f'=IF(M{row_number}<=30,T{row_number},T{row_number}+ROUNDUP((M{row_number}-30)/15,0)*U{row_number})+(N{row_number}*V{row_number})+W{row_number}'
-        )
-
-        # Zelfde nette rijopmaak als de aangeleverde Excel.
-        for cell in ws[row_number]:
-            cell.border = Border(bottom=thin)
-            cell.alignment = Alignment(vertical='top', wrap_text=True)
-
-        # Datum/tijd en bedragen netjes presenteren.
-        ws.cell(row_number, 2).number_format = 'dd-mm-yyyy'
-        ws.cell(row_number, 3).number_format = 'hh:mm'
-        for col in (20, 21, 22, 23, 24):
-            ws.cell(row_number, col).number_format = '€ #,##0.00'
-
-    ws.freeze_panes = 'A2'
-    ws.auto_filter.ref = f'A1:X{max(1, ws.max_row)}'
-
-    # Formules opnieuw laten berekenen wanneer kantoor het bestand opent.
+def _save(wb):
     try:
-        wb.calculation.fullCalcOnLoad = True
-        wb.calculation.forceFullCalc = True
-        wb.calculation.calcMode = 'auto'
-    except Exception:
-        pass
-
-    out = io.BytesIO()
-    wb.save(out)
-    out.seek(0)
-    return out
+        wb.calculation.fullCalcOnLoad=True; wb.calculation.forceFullCalc=True; wb.calculation.calcMode='auto'
+    except Exception: pass
+    out=io.BytesIO(); wb.save(out); out.seek(0); return out
