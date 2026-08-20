@@ -1,6 +1,83 @@
-<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Slotambulance Werkbon</title><link rel="manifest" href="/static/manifest.json"><meta name="theme-color" content="#111111"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="/static/images/app-icon.png"><link rel="stylesheet" href="/static/app.css"></head>
-<body><header class="brand"><div class="logos"><img src="/static/images/lockit-logo.png"><img src="/static/images/slotambulance-logo.png"></div><div class="brand-sub">Digitale opdrachtbevestiging / werkbon</div></header>
-<main class="container home"><a class="hero" href="/nieuw"><div class="hero-icon">＋</div><div><strong>Nieuwe werkbon</strong><span>Start een spoedklus</span></div></a>
-<div class="grid2"><a class="tile" href="#recent"><b>Mijn werkbonnen</b><span>Recent opgeslagen</span></a><a class="tile" href="/excel"><b>Excel export</b><span>Voor kantoor</span></a></div>
-<section id="recent" class="section"><h2>Recent</h2>{% if recent %}{% for w in recent %}<a class="row" href="/werkbon/{{w.id}}"><div><b>#{{w.id}} · {{w.customer_name or w.work_address}}</b><span>{{w.work_date}} · {{w.employee}}</span></div><span>›</span></a>{% endfor %}{% else %}<p class="muted">Nog geen werkbonnen.</p>{% endif %}</section></main>
-<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/static/sw.js')}</script></body></html>
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Slotambulance Werkbon</title>
+  <link rel="manifest" href="/static/manifest.json">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Werkbon">
+  <link rel="apple-touch-icon" href="/static/images/app-icon.png">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="app-body">
+  <header class="app-header home-header">
+    <div class="safe-top"></div>
+    <div class="brand-lockup">
+      <img src="/static/images/lockit-logo.png" alt="Lockit" class="brand-logo lockit-logo">
+      <span class="brand-divider"></span>
+      <img src="/static/images/slotambulance-logo.png" alt="Slotambulance" class="brand-logo slot-logo">
+    </div>
+    <div class="brand-kicker">Digitale werkbon</div>
+  </header>
+
+  <main class="app-main home-screen">
+    <section class="welcome-card">
+      <div class="welcome-icon">✓</div>
+      <div>
+        <span class="eyebrow">Werkbon app</span>
+        <h1>Snel registreren.<br>Direct geregeld.</h1>
+        <p>Maak een nieuwe werkbon op locatie en laat de klant direct tekenen.</p>
+      </div>
+    </section>
+
+    <a class="primary-action" href="/nieuw">
+      <span class="action-icon">＋</span>
+      <span><b>Nieuwe werkbon</b><small>Start een nieuwe opdracht</small></span>
+      <span class="action-arrow">›</span>
+    </a>
+
+    <div class="quick-grid">
+      <a class="quick-card" href="#recent">
+        <span class="quick-icon">▤</span>
+        <b>Werkbonnen</b>
+        <small>Recent opgeslagen</small>
+      </a>
+      <a class="quick-card" href="/excel">
+        <span class="quick-icon">⇩</span>
+        <b>Excel export</b>
+        <small>Voor kantoor</small>
+      </a>
+    </div>
+
+    <section id="recent" class="recent-section">
+      <div class="section-title-row"><h2>Recent</h2><span>Laatste 8</span></div>
+      {% if recent %}
+        <div class="recent-list">
+          {% for w in recent %}
+          <a class="recent-item" href="/werkbon/{{w.id}}">
+            <div class="recent-badge">#{{w.id}}</div>
+            <div class="recent-copy">
+              <b>{{w.customer_name or w.work_address}}</b>
+              <span>{{w.work_date}} · {{w.employee}}</span>
+            </div>
+            <span class="chevron">›</span>
+          </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="empty-state"><div>▤</div><b>Nog geen werkbonnen</b><span>Je opgeslagen werkbonnen verschijnen hier.</span></div>
+      {% endif %}
+    </section>
+  </main>
+
+  <nav class="bottom-nav">
+    <a class="active" href="/"><span>⌂</span><small>Overzicht</small></a>
+    <a href="/nieuw"><span>＋</span><small>Nieuwe bon</small></a>
+    <a href="/excel"><span>⇩</span><small>Excel</small></a>
+  </nav>
+  <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/static/sw.js')}</script>
+</body>
+</html>
