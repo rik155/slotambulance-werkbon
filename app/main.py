@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from .database import Base, engine, SessionLocal
 from .models import WorkOrder
 from .excel_export import build_workbook
+from .pdf_export import build_workorder_pdf
 
 BASE = Path(__file__).resolve().parent
 Base.metadata.create_all(bind=engine)
@@ -49,6 +50,14 @@ def detail(workorder_id:int, request:Request, s:Session=Depends(db)):
     if not wo: return HTMLResponse('Werkbon niet gevonden',404)
     mats=json.loads(wo.materials_json or '[]')
     return templates.TemplateResponse('detail.html', {'request':request,'wo':wo,'materials':mats})
+
+@app.get('/werkbon/{workorder_id}/pdf')
+def workorder_pdf(workorder_id:int, s:Session=Depends(db)):
+    wo=s.get(WorkOrder,workorder_id)
+    if not wo: return HTMLResponse('Werkbon niet gevonden',404)
+    out=build_workorder_pdf(wo)
+    filename=f'Slotambulance_Werkbon_{wo.id}.pdf'
+    return StreamingResponse(out, media_type='application/pdf', headers={'Content-Disposition':f'attachment; filename={filename}'})
 
 @app.get('/excel')
 def excel(s:Session=Depends(db)):
